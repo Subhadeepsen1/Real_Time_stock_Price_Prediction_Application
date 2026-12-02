@@ -28,6 +28,8 @@ The Streamlit dashboard is the hosted web entry point. It includes configurable 
 
 The web app needs both `streamlit_app.py` and `stock_models.py`; keep them in the repository root with `requirements.txt`. The models are implemented with NumPy; TensorFlow and Keras are not required. Yahoo Finance provides the market data and may apply availability or rate limits.
 
+Market history is cached for 30 minutes and company metadata for 24 hours to reduce Yahoo Finance requests. If Yahoo temporarily rate-limits the app, it will show the last successful data for the current browser session when available; otherwise, wait a few minutes before retrying.
+
 For local web testing:
 
 ```powershell

@@ -94,7 +94,7 @@ def safe_period(period: str, interval: str) -> str:
     return period
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def load_history(symbol: str, period: str, interval: str = "1d") -> pd.DataFrame:
     """Fetch and prepare a ticker's historical data."""
     data = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=True)
@@ -143,6 +143,12 @@ def load_history(symbol: str, period: str, interval: str = "1d") -> pd.DataFrame
     data["ATR"] = true_range.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
     data["Volatility"] = data["Returns"].rolling(20).std()
     return data
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def load_quote(symbol: str) -> dict:
+    """Fetch slowly changing company metadata separately from price history."""
+    return yf.Ticker(symbol).info
 
 
 def money(value: float, currency: str) -> str:
@@ -468,11 +474,30 @@ try:
         selected_period = PERIODS[period_label]
         effective_period = safe_period(selected_period, interval)
         prices = load_history(symbol, effective_period, interval)
-        quote = yf.Ticker(symbol).info
+        st.session_state["last_market_data"] = {
+            "key": (symbol, effective_period, interval),
+            "prices": prices,
+        }
 except Exception as error:
-    st.error(f"Couldn’t load market data: {error}")
-    st.caption("Confirm the ticker is valid and try again in a moment.")
-    st.stop()
+    cached = st.session_state.get("last_market_data")
+    if cached and cached["key"] == (symbol, effective_period, interval):
+        prices = cached["prices"]
+        st.warning(
+            "Yahoo Finance is temporarily rate-limiting requests. Showing the last data "
+            "loaded in this browser session; it may be out of date."
+        )
+    else:
+        st.error(f"Couldn’t load market data: {error}")
+        st.caption(
+            "Yahoo Finance may temporarily rate-limit shared hosting IPs. Wait a few minutes "
+            "before retrying, or try again later."
+        )
+        st.stop()
+
+try:
+    quote = load_quote(symbol)
+except Exception:
+    quote = {}
 
 currency = quote.get("currency", "$") or "$"
 company = quote.get("shortName") or quote.get("longName") or symbol
